@@ -351,3 +351,24 @@ If you find this project interesting, consider giving the repository a star!
 ![Login](screenshots/login.png)
 
 ---
+
+---
+
+## ??? Application Screenshots
+
+### Main Dashboard
+![DatascienceAI Dashboard](screenshots/dashboard.png)
+
+### Dataset Explorer
+![Dataset Explorer](screenshots/dataset-explorer.png)
+
+### Exploratory Data Analysis
+![Analysis](screenshots/analysis.png)
+
+### Machine Learning Models
+![Models](screenshots/models.png)
+
+### Google Authentication
+![Login](screenshots/login.png)
+
+---
