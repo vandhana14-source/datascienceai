@@ -331,3 +331,23 @@ GitHub: [@vandhana14-source](https://github.com/vandhana14-source)
 If you find this project interesting, consider giving the repository a star!
 
 **Built with Python, React, Machine Learning and AI.**
+---
+
+## ??? Application Screenshots
+
+### Main Dashboard
+![DatascienceAI Dashboard](screenshots/dashboard.png)
+
+### Dataset Explorer
+![Dataset Explorer](screenshots/dataset-explorer.png)
+
+### Exploratory Data Analysis
+![Analysis](screenshots/analysis.png)
+
+### Machine Learning Models
+![Models](screenshots/models.png)
+
+### Google Authentication
+![Login](screenshots/login.png)
+
+---
