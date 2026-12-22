@@ -1,0 +1,54 @@
+# Backend API
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+pydantic-settings
+
+# Database
+sqlalchemy
+
+# Data Science
+pandas
+numpy
+scipy
+openpyxl
+pyarrow
+
+# Machine Learning
+scikit-learn
+xgboost
+lightgbm
+optuna
+joblib
+huggingface_hub
+kaggle
+ucimlrepo
+requests
+# Visualization
+plotly
+matplotlib
+seaborn
+reportlab
+# AI and Ollama
+ollama
+httpx
+
+# Explainable AI
+shap
+lime
+
+# Experiment Tracking
+mlflow
+
+# Dataset Collection
+kaggle
+datasets
+huggingface_hub
+
+# Reports
+reportlab
+
+# Utilities
+python-dotenv
+psutil

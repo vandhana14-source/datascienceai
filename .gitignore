@@ -1,0 +1,48 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+
+# Generated data and models
+storage/datasets/
+storage/models/
+storage/predictions/
+storage/reports/
+storage/charts/
+storage/*.db
+storage/*.sqlite
+
+# Logs
+logs/
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+# Backup and build cache files
+*.before_*
+*.repair_backup
+*.tsbuildinfo
