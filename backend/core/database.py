@@ -26,10 +26,25 @@ if settings.DATABASE_URL.startswith("sqlite"):
         "check_same_thread": False
     }
 
+else:
+    connect_args = {
+        "connect_timeout": 10
+    }
+
 engine = create_engine(
     settings.DATABASE_URL,
-    connect_args=connect_args
+    connect_args=connect_args,
+
+    # Check connections before using them
+    pool_pre_ping=True,
+
+    # Recycle connections every 5 minutes
+    pool_recycle=300,
+
+    # Avoid waiting indefinitely for connections
+    pool_timeout=30
 )
+
 
 SessionLocal = sessionmaker(
     autocommit=False,
@@ -125,6 +140,4 @@ def get_db():
 
 def initialize_database():
 
-    Base.metadata.create_all(
-        bind=engine
-    )
+    Base.metadata.create_all(bind=engine)
