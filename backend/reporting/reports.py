@@ -1,8 +1,10 @@
-import json
+﻿import json
 import logging
 import math
 import re
 import uuid
+
+from core.config import settings
 
 from datetime import datetime
 from pathlib import Path
@@ -39,9 +41,7 @@ from reportlab.platypus import (
 logger = logging.getLogger(__name__)
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-STORAGE_DIR = PROJECT_ROOT / "storage"
+STORAGE_DIR = settings.STORAGE_DIR
 
 REPORT_DIR = STORAGE_DIR / "reports"
 CHART_DIR = STORAGE_DIR / "charts"

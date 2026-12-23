@@ -6,7 +6,7 @@ import warnings
 
 from pathlib import Path
 from datetime import datetime, timezone
-
+from core.config import settings
 import numpy as np
 import pandas as pd
 
@@ -55,11 +55,9 @@ warnings.filterwarnings(
 # STORAGE CONFIGURATION
 # =====================================================
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+REPORT_DIR = settings.STORAGE_DIR / "reports"
 
-REPORT_DIR = PROJECT_ROOT / "storage" / "reports"
-
-CHART_DIR = PROJECT_ROOT / "storage" / "charts"
+CHART_DIR = settings.STORAGE_DIR / "charts"
 
 REPORT_DIR.mkdir(
     parents=True,

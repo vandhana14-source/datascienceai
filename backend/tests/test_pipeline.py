@@ -246,9 +246,11 @@ def test_prediction_input_preparation():
 
 def test_prediction_history():
 
-    result = prediction_engine.get_history()
+   result = prediction_engine.get_history(
+   user_email="test_user@example.com"
+)
 
-    assert isinstance(result, list)
+   assert isinstance(result, list)
 
 
 # ==========================================================
@@ -484,6 +486,12 @@ def test_automatic_dataset_download(tmp_path, monkeypatch):
 
     monkeypatch.setattr(
         dataset_collection,
+        "get_user_storage",
+        lambda email: tmp_path
+    )
+
+    monkeypatch.setattr(
+        dataset_collection,
         "discover_datasets",
         lambda prompt: {
             "datasets": [candidate],
@@ -511,7 +519,7 @@ def test_automatic_dataset_download(tmp_path, monkeypatch):
     monkeypatch.setattr(
         dataset_collection,
         "download_huggingface_dataset",
-        lambda name: {
+        lambda name, storage_dir=None: {
             "status": "success",
             "local_path": str(dataset_path)
         }
@@ -527,14 +535,13 @@ def test_automatic_dataset_download(tmp_path, monkeypatch):
     )
 
     result = dataset_collection.select_and_download(
-        "Find an iris dataset"
+        "Find an iris dataset",
+        user_email="test@example.com"
     )
 
     assert result["status"] == "success"
-
     assert result["name"] == "Iris Dataset"
     assert result["source"] == "Hugging Face"
-
     assert result["rows"] == 3
     assert result["columns"] == 3
 
@@ -2278,27 +2285,40 @@ def test_evaluation_safe_filename():
     assert " " not in result
     assert "@" not in result
     assert result
-    # ============================================================
+
+# ============================================================
 # PHASE 10 - STEP 7
 # COMPLETE AUTOML WORKFLOW TESTS
 # ============================================================
 
-def test_automl_complete_classification_training(tmp_path, monkeypatch):
+def test_automl_complete_classification_training(
+    tmp_path,
+    monkeypatch
+):
     import ml.automl as automl_module
+    from pathlib import Path
     from sklearn.linear_model import LogisticRegression
     from sklearn.tree import DecisionTreeClassifier
 
     model_dir = tmp_path / "models"
     model_dir.mkdir()
 
-    monkeypatch.setattr(automl_module, "MODEL_DIR", model_dir)
+    monkeypatch.setattr(
+        automl_module,
+        "MODEL_DIR",
+        model_dir
+    )
 
     monkeypatch.setattr(
         automl_engine,
         "get_algorithms",
         lambda problem_type, training_rows=100: {
-            "Logistic Regression": LogisticRegression(max_iter=1000),
-            "Decision Tree": DecisionTreeClassifier(random_state=42)
+            "Logistic Regression": LogisticRegression(
+                max_iter=1000
+            ),
+            "Decision Tree": DecisionTreeClassifier(
+                random_state=42
+            )
         }
     )
 
@@ -2314,20 +2334,99 @@ def test_automl_complete_classification_training(tmp_path, monkeypatch):
         y,
         problem_type="classification",
         dataset_name="classification_test",
-        optimize=False
+        optimize=False,
+        user_email="test_user@example.com"
     )
 
     assert result["status"] == "success"
     assert result["problem_type"] == "classification"
     assert result["successful_algorithms"] == 2
+
     assert result["best_model"] in [
         "Logistic Regression",
         "Decision Tree"
     ]
-    assert result["training_rows"] + result["testing_rows"] == 60
-    assert (model_dir / result["best_model_path"].split("\\")[-1]).exists()
-    assert (model_dir / result["report_path"].split("\\")[-1]).exists()
 
+    assert (
+        result["training_rows"]
+        + result["testing_rows"]
+        == 60
+    )
+
+    model_path = Path(result["best_model_path"])
+    report_path = Path(result["report_path"])
+
+    assert model_path.exists()
+    assert report_path.exists()
+
+    assert model_dir.resolve() in model_path.resolve().parents
+    assert model_dir.resolve() in report_path.resolve().parents
+
+
+def test_automl_complete_regression_training(
+    tmp_path,
+    monkeypatch
+):
+    import ml.automl as automl_module
+    from pathlib import Path
+    from sklearn.linear_model import LinearRegression
+    from sklearn.tree import DecisionTreeRegressor
+
+    model_dir = tmp_path / "models"
+    model_dir.mkdir()
+
+    monkeypatch.setattr(
+        automl_module,
+        "MODEL_DIR",
+        model_dir
+    )
+
+    monkeypatch.setattr(
+        automl_engine,
+        "get_algorithms",
+        lambda problem_type, training_rows=100: {
+            "Linear Regression": LinearRegression(),
+            "Decision Tree": DecisionTreeRegressor(
+                random_state=42
+            )
+        }
+    )
+
+    X = pd.DataFrame({
+        "feature_1": np.arange(60, dtype=float),
+        "feature_2": np.arange(60, dtype=float) * 2
+    })
+
+    y = pd.Series(
+        np.arange(60, dtype=float) * 3 + 5
+    )
+
+    result = automl_engine.train(
+        X,
+        y,
+        problem_type="regression",
+        dataset_name="regression_test",
+        optimize=False,
+        user_email="test_user@example.com"
+    )
+
+    assert result["status"] == "success"
+    assert result["problem_type"] == "regression"
+    assert result["successful_algorithms"] == 2
+
+    assert result["best_model"] in [
+        "Linear Regression",
+        "Decision Tree"
+    ]
+
+    model_path = Path(result["best_model_path"])
+    report_path = Path(result["report_path"])
+
+    assert model_path.exists()
+    assert report_path.exists()
+
+    assert model_dir.resolve() in model_path.resolve().parents
+    assert model_dir.resolve() in report_path.resolve().parents
 
 def test_automl_complete_regression_training(tmp_path, monkeypatch):
     import ml.automl as automl_module
@@ -2362,7 +2461,8 @@ def test_automl_complete_regression_training(tmp_path, monkeypatch):
         y,
         problem_type="regression",
         dataset_name="regression_test",
-        optimize=False
+        optimize=False,
+        user_email="test_user@example.com"
     )
 
     assert result["status"] == "success"
@@ -2401,7 +2501,8 @@ def test_automl_automatic_problem_detection(tmp_path, monkeypatch):
         X,
         y,
         dataset_name="automatic_detection",
-        optimize=False
+        optimize=False,
+        user_email="test_user@example.com"
     )
 
     assert result["status"] == "success"
@@ -2416,7 +2517,12 @@ def test_automl_rejects_small_dataset():
     y = pd.Series(range(5))
 
     with pytest.raises(ValueError, match="At least 10 rows"):
-        automl_engine.train(X, y, optimize=False)
+        automl_engine.train(
+            X,
+            y,
+            optimize=False,
+            user_email="test_user@example.com"
+        )
 
 
 def test_automl_rejects_mismatched_rows():
@@ -2427,7 +2533,12 @@ def test_automl_rejects_mismatched_rows():
     y = pd.Series(range(19))
 
     with pytest.raises(ValueError, match="lengths do not match"):
-        automl_engine.train(X, y, optimize=False)
+        automl_engine.train(
+            X,
+            y,
+            optimize=False,
+            user_email="test_user@example.com"
+        )
 
 
 def test_automl_rejects_all_constant_features():
@@ -2442,7 +2553,8 @@ def test_automl_rejects_all_constant_features():
             X,
             y,
             problem_type="classification",
-            optimize=False
+            optimize=False,
+            user_email="test_user@example.com"
         )
 
 
@@ -2469,15 +2581,19 @@ def test_automl_load_saved_model(tmp_path, monkeypatch):
 
     y = pd.Series([0, 1] * 20)
 
+    user_email = "test_user@example.com"
+
     result = automl_engine.train(
         X,
         y,
         problem_type="classification",
-        optimize=False
+        optimize=False,
+        user_email=user_email
     )
 
     loaded_model = automl_engine.load_model(
-        result["best_model_path"]
+        result["best_model_path"],
+        user_email=user_email
     )
 
     assert hasattr(loaded_model, "predict")
@@ -2490,24 +2606,41 @@ def test_automl_load_saved_model(tmp_path, monkeypatch):
 def test_automl_rejects_model_outside_storage(tmp_path):
     outside_model = tmp_path / "outside.joblib"
 
-    with pytest.raises(ValueError, match="inside the model storage"):
-        automl_engine.load_model(outside_model)
+    with pytest.raises(
+        (ValueError, PermissionError),
+        match="inside|outside|Access denied"
+    ):
+        automl_engine.load_model(
+            outside_model,
+            user_email="test_user@example.com"
+        )
 
 
 def test_automl_missing_model_file():
-    from pathlib import Path
+    import ml.automl as automl_module
 
-    missing_model = automl_module_path() / "missing_model.joblib"
+    user_email = "test_user@example.com"
+
+    missing_model = (
+        automl_module.MODEL_DIR
+        / "users"
+        / __import__("hashlib").sha256(
+            user_email.strip().casefold().encode("utf-8")
+        ).hexdigest()
+        / "missing_model.joblib"
+    )
 
     with pytest.raises((ValueError, FileNotFoundError)):
-        automl_engine.load_model(missing_model)
+        automl_engine.load_model(
+            missing_model,
+            user_email=user_email
+        )
 
 
 def automl_module_path():
     import ml.automl as automl_module
+
     return automl_module.MODEL_DIR.parent
-
-
 # ============================================================
 # COMPLETE MODEL EVALUATION WORKFLOW
 # ============================================================
@@ -3258,16 +3391,29 @@ from ml.prediction import PredictionEngine
 
 def create_prediction_test_environment(tmp_path, monkeypatch):
 
-    model_dir = tmp_path / "models"
-    prediction_dir = tmp_path / "predictions"
+    import hashlib
 
-    model_dir.mkdir()
-    prediction_dir.mkdir()
+    user_email = "test_user@example.com"
+
+    user_hash = hashlib.sha256(
+        user_email.strip().casefold().encode("utf-8")
+    ).hexdigest()
+
+    model_dir = (
+        tmp_path / "models" / "users" / user_hash
+    )
+
+    prediction_dir = (
+        tmp_path / "predictions"
+    )
+
+    model_dir.mkdir(parents=True)
+    prediction_dir.mkdir(parents=True)
 
     monkeypatch.setattr(
         prediction_module,
         "MODEL_DIR",
-        model_dir
+        tmp_path / "models"
     )
 
     monkeypatch.setattr(
@@ -3278,15 +3424,13 @@ def create_prediction_test_environment(tmp_path, monkeypatch):
 
     engine = PredictionEngine()
 
-    engine.history_file = (
-        prediction_dir / "prediction_history.json"
-    )
-
     # Classification model
     X_class = pd.DataFrame({
         "age": [20, 22, 25, 30, 35, 40, 45, 50],
-        "salary": [20000, 22000, 25000, 30000,
-                   35000, 40000, 45000, 50000]
+        "salary": [
+            20000, 22000, 25000, 30000,
+            35000, 40000, 45000, 50000
+        ]
     })
 
     y_class = [0, 0, 0, 0, 1, 1, 1, 1]
@@ -3309,8 +3453,10 @@ def create_prediction_test_environment(tmp_path, monkeypatch):
         "bedrooms": [1, 1, 2, 2, 3, 3]
     })
 
-    y_reg = [100000, 120000, 150000,
-             170000, 200000, 220000]
+    y_reg = [
+        100000, 120000, 150000,
+        170000, 200000, 220000
+    ]
 
     regression_model = LinearRegression()
     regression_model.fit(X_reg, y_reg)
@@ -3326,6 +3472,7 @@ def create_prediction_test_environment(tmp_path, monkeypatch):
 
     return {
         "engine": engine,
+        "user_email": user_email,
         "model_dir": model_dir,
         "prediction_dir": prediction_dir,
         "classification_path": classification_path,
@@ -3333,7 +3480,6 @@ def create_prediction_test_environment(tmp_path, monkeypatch):
         "classification_model": classification_model,
         "regression_model": regression_model
     }
-
 
 def test_prediction_prepare_input_dictionary():
 
@@ -3459,6 +3605,7 @@ def test_prediction_input_validation():
     assert list(result.columns) == ["age", "salary"]
     assert len(result) == 1
 
+
 def test_prediction_missing_features():
 
     engine = PredictionEngine()
@@ -3476,7 +3623,10 @@ def test_prediction_missing_features():
         "age": [25]
     })
 
-    with pytest.raises(ValueError, match="Missing required features"):
+    with pytest.raises(
+        ValueError,
+        match="Missing required features"
+    ):
         engine.validate_input(model, invalid_input)
 
 
@@ -3527,6 +3677,10 @@ def test_prediction_rejects_infinite_values():
         engine.validate_input(model, dataframe)
 
 
+# ========================================================
+# MODEL PATH VALIDATION
+# ========================================================
+
 def test_prediction_model_path_validation(
     tmp_path,
     monkeypatch
@@ -3538,11 +3692,13 @@ def test_prediction_model_path_validation(
     )
 
     engine = environment["engine"]
-    model_path = environment["classification_path"]
 
-    result = engine.validate_model_path(model_path)
+    result = engine.validate_model_path(
+        environment["classification_path"],
+        user_email=environment["user_email"]
+    )
 
-    assert result == model_path.resolve()
+    assert result == environment["classification_path"].resolve()
 
 
 def test_prediction_rejects_external_model_path(
@@ -3560,8 +3716,15 @@ def test_prediction_rejects_external_model_path(
     external_path = tmp_path / "external.joblib"
     external_path.touch()
 
-    with pytest.raises(ValueError, match="inside the models directory"):
-        engine.validate_model_path(external_path)
+    with pytest.raises(
+        PermissionError,
+        match="Access denied"
+    ):
+
+        engine.validate_model_path(
+            external_path,
+            user_email=environment["user_email"]
+        )
 
 
 def test_prediction_rejects_unsupported_model_format(
@@ -3576,12 +3739,23 @@ def test_prediction_rejects_unsupported_model_format(
 
     engine = environment["engine"]
 
-    invalid_path = environment["model_dir"] / "model.txt"
+    invalid_path = (
+        environment["model_dir"] / "model.txt"
+    )
+
     invalid_path.touch()
 
     with pytest.raises(ValueError, match="Unsupported"):
-        engine.validate_model_path(invalid_path)
 
+        engine.validate_model_path(
+            invalid_path,
+            user_email=environment["user_email"]
+        )
+
+
+# ========================================================
+# MODEL LOADING
+# ========================================================
 
 def test_prediction_load_saved_model(
     tmp_path,
@@ -3593,15 +3767,18 @@ def test_prediction_load_saved_model(
         monkeypatch
     )
 
-    engine = environment["engine"]
-
-    model = engine.load_model(
-        environment["classification_path"]
+    model = environment["engine"].load_model(
+        environment["classification_path"],
+        user_email=environment["user_email"]
     )
 
     assert hasattr(model, "predict")
     assert hasattr(model, "feature_names_in_")
 
+
+# ========================================================
+# SINGLE CLASSIFICATION PREDICTION
+# ========================================================
 
 def test_prediction_single_classification(
     tmp_path,
@@ -3613,14 +3790,13 @@ def test_prediction_single_classification(
         monkeypatch
     )
 
-    engine = environment["engine"]
-
-    result = engine.predict_single(
+    result = environment["engine"].predict_single(
         environment["classification_path"],
         {
             "age": 25,
             "salary": 30000
-        }
+        },
+        user_email=environment["user_email"]
     )
 
     assert result["status"] == "success"
@@ -3637,6 +3813,10 @@ def test_prediction_single_classification(
     assert "probability_1" in prediction
 
 
+# ========================================================
+# SINGLE REGRESSION PREDICTION
+# ========================================================
+
 def test_prediction_single_regression(
     tmp_path,
     monkeypatch
@@ -3647,14 +3827,13 @@ def test_prediction_single_regression(
         monkeypatch
     )
 
-    engine = environment["engine"]
-
-    result = engine.predict_single(
+    result = environment["engine"].predict_single(
         environment["regression_path"],
         {
             "area": 750,
             "bedrooms": 2
-        }
+        },
+        user_email=environment["user_email"]
     )
 
     assert result["status"] == "success"
@@ -3667,6 +3846,10 @@ def test_prediction_single_regression(
     assert prediction["confidence"] is None
 
 
+# ========================================================
+# BATCH CLASSIFICATION PREDICTION
+# ========================================================
+
 def test_prediction_batch_classification(
     tmp_path,
     monkeypatch
@@ -3677,15 +3860,14 @@ def test_prediction_batch_classification(
         monkeypatch
     )
 
-    engine = environment["engine"]
-
-    result = engine.predict_batch(
+    result = environment["engine"].predict_batch(
         environment["classification_path"],
         [
             {"age": 25, "salary": 30000},
             {"age": 45, "salary": 45000},
             {"age": 35, "salary": 35000}
-        ]
+        ],
+        user_email=environment["user_email"]
     )
 
     assert result["status"] == "success"
@@ -3693,6 +3875,10 @@ def test_prediction_batch_classification(
     assert result["problem_type"] == "classification"
     assert result["total_predictions"] == 3
 
+
+# ========================================================
+# BATCH REGRESSION PREDICTION
+# ========================================================
 
 def test_prediction_batch_regression(
     tmp_path,
@@ -3704,21 +3890,24 @@ def test_prediction_batch_regression(
         monkeypatch
     )
 
-    engine = environment["engine"]
-
-    result = engine.predict_batch(
+    result = environment["engine"].predict_batch(
         environment["regression_path"],
         [
             {"area": 600, "bedrooms": 1},
             {"area": 800, "bedrooms": 2},
             {"area": 1000, "bedrooms": 3}
-        ]
+        ],
+        user_email=environment["user_email"]
     )
 
     assert result["status"] == "success"
     assert result["problem_type"] == "regression"
     assert result["total_predictions"] == 3
 
+
+# ========================================================
+# PREDICTION VALIDATION
+# ========================================================
 
 def test_prediction_single_rejects_multiple_rows(
     tmp_path,
@@ -3730,15 +3919,15 @@ def test_prediction_single_rejects_multiple_rows(
         monkeypatch
     )
 
-    engine = environment["engine"]
-
     with pytest.raises(ValueError, match="exactly one"):
-        engine.predict_single(
+
+        environment["engine"].predict_single(
             environment["classification_path"],
             [
                 {"age": 25, "salary": 30000},
                 {"age": 35, "salary": 35000}
-            ]
+            ],
+            user_email=environment["user_email"]
         )
 
 
@@ -3752,15 +3941,19 @@ def test_prediction_invalid_prediction_type(
         monkeypatch
     )
 
-    engine = environment["engine"]
-
     with pytest.raises(ValueError, match="Prediction type"):
-        engine.generate_predictions(
+
+        environment["engine"].generate_predictions(
             environment["classification_path"],
             {"age": 25, "salary": 30000},
-            prediction_type="invalid"
+            prediction_type="invalid",
+            user_email=environment["user_email"]
         )
 
+
+# ========================================================
+# PREDICTION HISTORY
+# ========================================================
 
 def test_prediction_history_saved(
     tmp_path,
@@ -3773,13 +3966,17 @@ def test_prediction_history_saved(
     )
 
     engine = environment["engine"]
+    email = environment["user_email"]
 
     result = engine.predict_single(
         environment["classification_path"],
-        {"age": 25, "salary": 30000}
+        {"age": 25, "salary": 30000},
+        user_email=email
     )
 
-    history = engine.get_history()
+    history = engine.get_history(
+        user_email=email
+    )
 
     assert len(history) == 1
     assert history[0]["prediction_id"] == result["prediction_id"]
@@ -3796,10 +3993,12 @@ def test_prediction_history_summary(
     )
 
     engine = environment["engine"]
+    email = environment["user_email"]
 
     engine.predict_single(
         environment["classification_path"],
-        {"age": 25, "salary": 30000}
+        {"age": 25, "salary": 30000},
+        user_email=email
     )
 
     engine.predict_batch(
@@ -3807,10 +4006,13 @@ def test_prediction_history_summary(
         [
             {"age": 25, "salary": 30000},
             {"age": 35, "salary": 35000}
-        ]
+        ],
+        user_email=email
     )
 
-    summary = engine.get_history_summary()
+    summary = engine.get_history_summary(
+        user_email=email
+    )
 
     assert summary["total_prediction_runs"] == 2
     assert summary["total_predictions"] == 3
@@ -3829,28 +4031,44 @@ def test_prediction_history_retrieval(
     )
 
     engine = environment["engine"]
+    email = environment["user_email"]
 
     result = engine.predict_single(
         environment["classification_path"],
-        {"age": 25, "salary": 30000}
+        {"age": 25, "salary": 30000},
+        user_email=email
     )
 
     record = engine.get_prediction_by_id(
-        result["prediction_id"]
+        result["prediction_id"],
+        user_email=email
     )
 
     assert record is not None
     assert record["prediction_id"] == result["prediction_id"]
 
 
-def test_prediction_history_missing_id():
+def test_prediction_history_missing_id(
+    tmp_path,
+    monkeypatch
+):
 
-    engine = PredictionEngine()
+    environment = create_prediction_test_environment(
+        tmp_path,
+        monkeypatch
+    )
 
-    assert engine.get_prediction_by_id(
-        "unknown-prediction-id"
-    ) is None
+    record = environment["engine"].get_prediction_by_id(
+        "unknown-prediction-id",
+        user_email=environment["user_email"]
+    )
 
+    assert record is None
+
+
+# ========================================================
+# CSV EXPORT
+# ========================================================
 
 def test_prediction_csv_export(
     tmp_path,
@@ -3862,11 +4080,10 @@ def test_prediction_csv_export(
         monkeypatch
     )
 
-    engine = environment["engine"]
-
-    result = engine.predict_single(
+    result = environment["engine"].predict_single(
         environment["classification_path"],
-        {"age": 25, "salary": 30000}
+        {"age": 25, "salary": 30000},
+        user_email=environment["user_email"]
     )
 
     export_path = result["download_file"]
@@ -3880,6 +4097,10 @@ def test_prediction_csv_export(
     assert "prediction" in exported.columns
 
 
+# ========================================================
+# JSON EXPORT
+# ========================================================
+
 def test_prediction_json_export(
     tmp_path,
     monkeypatch
@@ -3890,13 +4111,12 @@ def test_prediction_json_export(
         monkeypatch
     )
 
-    engine = environment["engine"]
-
-    result = engine.generate_predictions(
+    result = environment["engine"].generate_predictions(
         environment["classification_path"],
         {"age": 25, "salary": 30000},
         prediction_type="single",
-        export_format="json"
+        export_format="json",
+        user_email=environment["user_email"]
     )
 
     export_path = result["download_file"]
@@ -3911,6 +4131,10 @@ def test_prediction_json_export(
     assert "prediction" in exported[0]
 
 
+# ========================================================
+# EXPORT VALIDATION
+# ========================================================
+
 def test_prediction_rejects_invalid_export_format(
     tmp_path,
     monkeypatch
@@ -3921,27 +4145,39 @@ def test_prediction_rejects_invalid_export_format(
         monkeypatch
     )
 
-    engine = environment["engine"]
-
     with pytest.raises(ValueError, match="Export format"):
-        engine.export_predictions(
+
+        environment["engine"].export_predictions(
             [{"prediction": 1}],
             "12345678-1234-5678-1234-567812345678",
-            "xml"
+            "xml",
+            user_email=environment["user_email"]
         )
 
 
-def test_prediction_rejects_empty_export():
+def test_prediction_rejects_empty_export(
+    tmp_path,
+    monkeypatch
+):
 
-    engine = PredictionEngine()
+    environment = create_prediction_test_environment(
+        tmp_path,
+        monkeypatch
+    )
 
     with pytest.raises(ValueError, match="empty"):
-        engine.export_predictions(
+
+        environment["engine"].export_predictions(
             [],
             "12345678-1234-5678-1234-567812345678",
-            "csv"
+            "csv",
+            user_email=environment["user_email"]
         )
 
+
+# ========================================================
+# CONFIDENCE CALCULATION
+# ========================================================
 
 def test_prediction_confidence_calculation():
 
@@ -3951,7 +4187,10 @@ def test_prediction_confidence_calculation():
 
     X = pd.DataFrame({
         "age": [20, 25, 30, 35, 40, 45],
-        "salary": [20000, 25000, 30000, 35000, 40000, 45000]
+        "salary": [
+            20000, 25000, 30000,
+            35000, 40000, 45000
+        ]
     })
 
     model.fit(X, [0, 0, 0, 1, 1, 1])
@@ -3969,7 +4208,6 @@ def test_prediction_confidence_calculation():
     assert "confidence" in output.columns
     assert "probability_0" in output.columns
     assert "probability_1" in output.columns
-
     assert output["confidence"].notna().all()
 
     assert (
@@ -4007,6 +4245,10 @@ def test_prediction_confidence_without_probability_model():
     assert output["confidence"].isna().all()
 
 
+# ========================================================
+# INPUT PREPROCESSING
+# ========================================================
+
 def test_prediction_preprocess_input():
 
     engine = PredictionEngine()
@@ -4026,7 +4268,10 @@ def test_prediction_preprocess_input():
         "extra": [100]
     })
 
-    result = engine.preprocess_input(model, dataframe)
+    result = engine.preprocess_input(
+        model,
+        dataframe
+    )
 
     assert list(result.columns) == ["age", "salary"]
     assert "extra" not in result.columns

@@ -7,7 +7,9 @@ from sqlalchemy import (
     String,
     Text,
     DateTime,
-    JSON
+    JSON,
+    text,
+    inspect
 )
 
 from sqlalchemy.orm import declarative_base, sessionmaker
@@ -25,7 +27,6 @@ if settings.DATABASE_URL.startswith("sqlite"):
     connect_args = {
         "check_same_thread": False
     }
-
 else:
     connect_args = {
         "connect_timeout": 10
@@ -34,14 +35,8 @@ else:
 engine = create_engine(
     settings.DATABASE_URL,
     connect_args=connect_args,
-
-    # Check connections before using them
     pool_pre_ping=True,
-
-    # Recycle connections every 5 minutes
     pool_recycle=300,
-
-    # Avoid waiting indefinitely for connections
     pool_timeout=30
 )
 
@@ -73,6 +68,13 @@ class ProjectRecord(Base):
         String(100),
         unique=True,
         nullable=False,
+        index=True
+    )
+
+    # Google account that owns this project
+    user_email = Column(
+        String(320),
+        nullable=True,
         index=True
     )
 
@@ -140,4 +142,25 @@ def get_db():
 
 def initialize_database():
 
+    # Create tables if they do not exist.
     Base.metadata.create_all(bind=engine)
+
+    # Safely migrate existing projects table.
+    columns = {
+        column["name"]
+        for column in inspect(engine).get_columns("projects")
+    }
+
+    if "user_email" not in columns:
+
+        with engine.begin() as connection:
+
+            connection.execute(
+                text(
+                    "ALTER TABLE projects "
+                    "ADD COLUMN user_email VARCHAR(320)"
+                )
+            )
+
+    print("Database initialized successfully.")
+    print("Google account ownership column verified.")

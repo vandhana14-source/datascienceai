@@ -1,10 +1,12 @@
 from pathlib import Path
+import hashlib
 import json
 import logging
 import re
 
 import numpy as np
 import pandas as pd
+from core.config import settings
 
 from sklearn.impute import SimpleImputer
 from sklearn.compose import ColumnTransformer
@@ -17,9 +19,7 @@ from sklearn.preprocessing import (
 
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-DATASET_DIR = PROJECT_ROOT / "storage" / "datasets"
+DATASET_DIR = settings.STORAGE_DIR / "datasets"
 PROCESSED_DIR = DATASET_DIR / "processed"
 
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
@@ -34,6 +34,7 @@ class DataPreprocessor:
         self.numeric_columns = []
         self.categorical_columns = []
         self.date_columns = []
+
 
     # =====================================================
     # STEP 1: DATASET INSPECTION
@@ -564,10 +565,15 @@ class DataPreprocessor:
         return cleaned, removed
 
     # =====================================================
-    # STEP 10: SAFE DATASET STORAGE
+    # STEP 10: SAFE USER-SPECIFIC DATASET STORAGE
     # =====================================================
 
-    def save_processed_dataset(self, df, filename):
+    def save_processed_dataset(
+        self,
+        df,
+        filename,
+        user_email=None
+    ):
 
         safe_name = re.sub(
             r"[^a-zA-Z0-9_-]",
@@ -578,14 +584,63 @@ class DataPreprocessor:
         if not safe_name:
             safe_name = "dataset"
 
-        output_path = (
-            PROCESSED_DIR /
-            f"{safe_name}_cleaned.csv"
+        # ---------------------------------
+        # USER-SPECIFIC STORAGE DIRECTORY
+        # ---------------------------------
+
+        if user_email:
+
+            if not isinstance(user_email, str):
+                raise ValueError("Invalid user email.")
+
+            normalized_email = user_email.strip().lower()
+
+            if not normalized_email:
+                raise ValueError("Invalid user email.")
+
+            user_hash = hashlib.sha256(
+                normalized_email.encode("utf-8")
+            ).hexdigest()
+
+            output_dir = (
+                PROCESSED_DIR /
+                "users" /
+                user_hash
+            )
+
+        else:
+
+            # Backward compatibility for existing
+            # standalone preprocessing tests.
+            output_dir = PROCESSED_DIR
+
+        output_dir.mkdir(
+            parents=True,
+            exist_ok=True
         )
 
-        output_path = output_path.resolve()
+        output_dir = output_dir.resolve()
 
-        if not output_path.is_relative_to(PROCESSED_DIR.resolve()):
+        if user_email:
+
+            allowed_root = (
+                PROCESSED_DIR /
+                "users"
+            ).resolve()
+
+        else:
+
+            allowed_root = PROCESSED_DIR.resolve()
+
+        if not output_dir.is_relative_to(allowed_root):
+            raise ValueError("Unsafe output directory.")
+
+        output_path = (
+            output_dir /
+            f"{safe_name}_cleaned.csv"
+        ).resolve()
+
+        if not output_path.is_relative_to(output_dir):
             raise ValueError("Unsafe output path.")
 
         df.to_csv(
@@ -594,7 +649,6 @@ class DataPreprocessor:
         )
 
         return str(output_path)
-
     # =====================================================
     # STEP 11: QUALITY REPORT
     # =====================================================
@@ -814,7 +868,8 @@ class DataPreprocessor:
         filename,
         impute=True,
         outlier_method="clip",
-        remove_low_information=False
+        remove_low_information=False,
+        user_email=None
     ):
 
         if df is None or df.empty:
@@ -868,7 +923,8 @@ class DataPreprocessor:
         # Step 10: Save
         output_path = self.save_processed_dataset(
             cleaned,
-            filename
+            filename,
+            user_email=user_email
         )
 
         # Step 11: Quality report

@@ -3,6 +3,7 @@ import os
 import platform
 import json
 import sys
+from core.config import settings
 
 from pathlib import Path
 from typing import Any, Optional
@@ -15,7 +16,6 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from dotenv import load_dotenv
 
 from google.auth.transport import requests as google_requests
 from google.auth.exceptions import GoogleAuthError
@@ -61,13 +61,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-load_dotenv(PROJECT_ROOT / ".env")
-
-MODEL_DIR = PROJECT_ROOT / "storage" / "models"
-PREDICTION_DIR = PROJECT_ROOT / "storage" / "predictions"
-REPORT_DIR = PROJECT_ROOT / "storage" / "reports"
+MODEL_DIR = settings.STORAGE_DIR / "models"
+PREDICTION_DIR = settings.STORAGE_DIR / "predictions"
+REPORT_DIR = settings.STORAGE_DIR / "reports"
 
 dashboard_service = ProjectDashboardService(
     report_dir=REPORT_DIR
@@ -592,7 +588,7 @@ def get_dashboard_overview():
         # ---------------------------------
 
         dataset_directory = (
-            PROJECT_ROOT / "storage" / "datasets"
+            settings.STORAGE_DIR / "datasets"
         )
 
         supported_extensions = {
@@ -2775,4 +2771,3 @@ def get_assistant_models():
             status_code=503,
             detail="Unable to retrieve Ollama models."
         ) from error
-

@@ -3,7 +3,7 @@ import threading
 import traceback
 import uuid
 import math
-
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
@@ -116,6 +116,15 @@ class DataScienceOrchestrator:
         if job is None:
             return
 
+        user_email = job.get("user_email")
+
+        if not user_email:
+            logger.error(
+                "Workflow has no owner: %s",
+                job_id
+            )
+            return
+
         db = SessionLocal()
 
         try:
@@ -132,17 +141,21 @@ class DataScienceOrchestrator:
 
                 record = ProjectRecord(
                     job_id=job_id,
+                    user_email=user_email,
                     prompt=job["prompt"]
                 )
 
                 db.add(record)
 
+            elif record.user_email != user_email:
+
+                raise ValueError(
+                    "Project ownership mismatch."
+                )
+
             record.prompt = job["prompt"]
-
             record.status = job["status"]
-
             record.progress = job["progress"]
-
             record.current_step = job["current_step"]
 
             record.results = self.make_json_safe(
@@ -163,20 +176,32 @@ class DataScienceOrchestrator:
             )
 
         finally:
-
             db.close()
 
     # =========================================
     # CREATE WORKFLOW
     # =========================================
 
-    def create_workflow(self, prompt, model=None):
+    def create_workflow(
+        self,
+        prompt,
+        model=None,
+        user_email=None
+    ):
 
-        if not prompt or not prompt.strip():
+        if not isinstance(prompt, str) or not prompt.strip():
 
             raise ValueError(
                 "Prompt cannot be empty."
             )
+
+        if not isinstance(user_email, str) or not user_email.strip():
+
+            raise ValueError(
+                "Authenticated user email is required."
+            )
+
+        user_email = user_email.strip().lower()
 
         job_id = str(uuid.uuid4())
 
@@ -193,9 +218,11 @@ class DataScienceOrchestrator:
 
             "job_id": job_id,
 
-            "prompt": prompt,
+            "prompt": prompt.strip(),
 
             "model": model,
+
+            "user_email": user_email,
 
             "status": "queued",
 
@@ -320,9 +347,32 @@ class DataScienceOrchestrator:
         job = self.get_workflow(job_id)
 
         if not job:
+
+            logger.error(
+                "Workflow not found: %s",
+                job_id
+            )
             return
 
         prompt = job["prompt"]
+
+        user_email = job.get("user_email")
+
+        if not user_email:
+
+            logger.error(
+                "Authenticated user email missing: %s",
+                job_id
+            )
+
+            self.update_job(
+                job_id,
+                status="failed",
+                current_step="Failed",
+                error="Authenticated user email is missing."
+            )
+
+            return
 
         # Independent engine for this workflow.
         job_automl_engine = AutoMLEngine()
@@ -354,7 +404,8 @@ class DataScienceOrchestrator:
 
             collection_result = (
                 dataset_collection.select_and_download(
-                    prompt
+                    prompt=prompt,
+                    user_email=user_email
                 )
             )
 
@@ -369,7 +420,7 @@ class DataScienceOrchestrator:
                 collection_result["local_path"]
             )
 
-            if not dataset_path.exists():
+            if not dataset_path.is_file():
 
                 raise FileNotFoundError(
                     "Downloaded dataset file was not found."
@@ -418,11 +469,12 @@ class DataScienceOrchestrator:
             )
 
             preprocessing_result = (
-                preprocessor.preprocess(
-                    df,
-                    dataset_path.name
-                )
-            )
+    preprocessor.preprocess(
+        df,
+        dataset_path.name,
+        user_email=user_email
+    )
+)
 
             if preprocessing_result.get("status") != "success":
 
@@ -478,11 +530,12 @@ class DataScienceOrchestrator:
             )
 
             eda_result = eda_engine.analyze(
-              df=cleaned_df,
-    dataset_name=dataset_path.stem,
-    generate_chart_files=True,
-    generate_ai=True
-)
+                df=cleaned_df,
+                dataset_name=dataset_path.stem,
+                generate_chart_files=True,
+                generate_ai=True,
+                user_email=user_email
+            )
 
             self.update_step(
                 job_id,
@@ -573,7 +626,8 @@ class DataScienceOrchestrator:
 
                 dataset_name=(
                     f"{dataset_path.stem}_{job_id[:8]}"
-                )
+                ),
+                 user_email=user_email
 
             )
 
@@ -817,6 +871,8 @@ class DataScienceOrchestrator:
                 "prompt": record.prompt,
 
                 "model": None,
+
+                "user_email": record.user_email,
 
                 "status": record.status,
 

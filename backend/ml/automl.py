@@ -9,8 +9,10 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 import joblib
+import hashlib
 import numpy as np
 import pandas as pd
+from core.config import settings
 
 from sklearn.base import clone
 
@@ -96,9 +98,7 @@ warnings.filterwarnings(
 # STORAGE CONFIGURATION
 # =====================================================
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-MODEL_DIR = PROJECT_ROOT / "storage" / "models"
+MODEL_DIR = settings.STORAGE_DIR / "models"
 
 MODEL_DIR.mkdir(
     parents=True,
@@ -129,6 +129,45 @@ class AutoMLEngine:
         self.problem_type = None
 
         self.run_id = None
+            # =================================================
+    # USER-SPECIFIC MODEL STORAGE
+    # =================================================
+
+    def get_user_model_dir(self, user_email=None):
+
+        if not user_email:
+            raise ValueError(
+                "Authenticated user email is required for model storage."
+            )
+
+        email = user_email.strip().lower()
+
+        if not email:
+            raise ValueError(
+                "Invalid user email."
+            )
+
+        user_hash = hashlib.sha256(
+            email.encode("utf-8")
+        ).hexdigest()
+
+        user_model_dir = (
+            MODEL_DIR / "users" / user_hash
+        ).resolve()
+
+        if not user_model_dir.is_relative_to(
+            MODEL_DIR.resolve()
+        ):
+            raise ValueError(
+                "Invalid model storage directory."
+            )
+
+        user_model_dir.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        return user_model_dir
 
     # =================================================
     # 1. AUTOMATIC TASK DETECTION
@@ -953,10 +992,14 @@ class AutoMLEngine:
         problem_type=None,
         dataset_name="dataset",
         test_size=0.20,
-        optimize=True
+        optimize=True,
+        user_email=None
     ):
 
         start_time = time.time()
+        user_model_dir = self.get_user_model_dir(
+            user_email
+        )
 
         # Reset state.
 
@@ -1333,7 +1376,7 @@ class AutoMLEngine:
 
                 )
 
-                model_path = MODEL_DIR / filename
+                model_path = user_model_dir / filename
 
                 joblib.dump(
                     pipeline,
@@ -1518,13 +1561,13 @@ class AutoMLEngine:
 
         }
 
-        # =============================================
+         # =============================================
         # SAVE BEST MODEL COPY
         # =============================================
 
         best_model_path = (
 
-            MODEL_DIR /
+            user_model_dir /
 
             f"{safe_name}_{self.run_id}_BEST.joblib"
 
@@ -1544,7 +1587,7 @@ class AutoMLEngine:
 
         report_path = (
 
-            MODEL_DIR /
+            user_model_dir /
 
             f"{safe_name}_{self.run_id}_automl_report.json"
 
@@ -1713,28 +1756,53 @@ class AutoMLEngine:
             )
 
         }
-
+     # =================================================
+    # 11. LOAD SAVED MODEL - USER-SPECIFIC SECURITY
     # =================================================
-    # 11. LOAD SAVED MODEL
-    # =================================================
 
-    def load_model(self, model_path):
+    def load_model(
+        self,
+        model_path,
+        user_email=None
+    ):
+
+        if not user_email:
+
+            raise ValueError(
+                "Authenticated user email is required to load a model."
+            )
+
+        user_model_dir = self.get_user_model_dir(
+            user_email
+        ).resolve()
 
         path = Path(model_path).resolve()
 
+        # =============================================
+        # VERIFY MODEL OWNERSHIP
+        # =============================================
+
         if not path.is_relative_to(
-            MODEL_DIR.resolve()
+            user_model_dir
         ):
 
-            raise ValueError(
-                "Model path must be inside the model storage directory."
+            raise PermissionError(
+                "Access denied. You cannot load another user's model."
             )
 
-        if not path.exists():
+        # =============================================
+        # VERIFY MODEL EXISTS
+        # =============================================
+
+        if not path.is_file():
 
             raise FileNotFoundError(
                 f"Model not found: {path}"
             )
+
+        # =============================================
+        # LOAD MODEL
+        # =============================================
 
         model = joblib.load(path)
 

@@ -4,9 +4,11 @@ uvicorn[standard]
 python-multipart
 pydantic
 pydantic-settings
+google-auth>=2.30.0
 
 # Database
 sqlalchemy
+psycopg2-binary>=2.9,<3
 
 # Data Science
 pandas
@@ -21,15 +23,19 @@ xgboost
 lightgbm
 optuna
 joblib
+
+# Dataset Collection
 huggingface_hub
 kaggle
 ucimlrepo
+datasets
 requests
+
 # Visualization
 plotly
 matplotlib
 seaborn
-reportlab
+
 # AI and Ollama
 ollama
 httpx
@@ -41,11 +47,6 @@ lime
 # Experiment Tracking
 mlflow
 
-# Dataset Collection
-kaggle
-datasets
-huggingface_hub
-
 # Reports
 reportlab
 
@@ -53,6 +54,5 @@ reportlab
 python-dotenv
 psutil
 
-psycopg2-binary>=2.9,<3
-
+# Authentication
 python-jose[cryptography]>=3.3.0

@@ -2,8 +2,9 @@ import os
 import re
 import json
 import logging
+import hashlib
 from pathlib import Path
-
+from core.config import settings
 import numpy as np
 import pandas as pd
 
@@ -18,14 +19,13 @@ except ImportError:
     requests = None
 
 
+
 # ============================================================
 # PROJECT CONFIGURATION
 # ============================================================
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-REPORT_DIR = PROJECT_ROOT / "storage" / "reports"
-CHART_DIR = PROJECT_ROOT / "storage" / "charts"
+REPORT_DIR = settings.STORAGE_DIR / "reports"
+CHART_DIR = settings.STORAGE_DIR / "charts"
 
 REPORT_DIR.mkdir(parents=True, exist_ok=True)
 CHART_DIR.mkdir(parents=True, exist_ok=True)
@@ -107,6 +107,46 @@ class EDAEngine:
             parents=True,
             exist_ok=True
         )
+            # ========================================================
+    # USER-SPECIFIC EDA STORAGE
+    # ========================================================
+
+    def get_user_output_dir(self, base_dir, user_email=None):
+
+        if not user_email:
+            return base_dir
+
+        if not isinstance(user_email, str):
+            raise ValueError("Invalid user email.")
+
+        normalized_email = user_email.strip().lower()
+
+        if not normalized_email:
+            raise ValueError("Invalid user email.")
+
+        user_hash = hashlib.sha256(
+            normalized_email.encode("utf-8")
+        ).hexdigest()
+
+        output_dir = (
+            base_dir /
+            "users" /
+            user_hash
+        ).resolve()
+
+        allowed_root = (
+            base_dir / "users"
+        ).resolve()
+
+        if not output_dir.is_relative_to(allowed_root):
+            raise ValueError("Unsafe EDA storage path.")
+
+        output_dir.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        return output_dir
 
     # ========================================================
     # STEP 1: DATASET OVERVIEW
@@ -724,7 +764,7 @@ class EDAEngine:
             )
         }
 
-    # ========================================================
+     # ========================================================
     # STEP 9: AUTOMATED CHART GENERATION
     # ========================================================
 
@@ -732,7 +772,8 @@ class EDAEngine:
         self,
         df,
         dataset_name,
-        target_column=None
+        target_column=None,
+        user_email=None
     ):
 
         safe_name = re.sub(
@@ -742,6 +783,11 @@ class EDAEngine:
         )[:80]
 
         charts = {}
+
+        chart_output_dir = self.get_user_output_dir(
+            self.chart_dir,
+            user_email
+        )
 
         numeric = df.select_dtypes(
             include=["number"]
@@ -758,7 +804,7 @@ class EDAEngine:
 
         def save_figure(fig, chart_name):
 
-            path = self.chart_dir / (
+            path = chart_output_dir / (
                 f"{safe_name}_{chart_name}.png"
             )
 
@@ -1228,14 +1274,15 @@ Generate the analysis.
                 "reason": str(error)
             }
 
-    # ========================================================
+      # ========================================================
     # STEP 11: REPORT STORAGE
     # ========================================================
 
     def save_report(
         self,
         report,
-        dataset_name
+        dataset_name,
+        user_email=None
     ):
 
         safe_name = re.sub(
@@ -1244,8 +1291,13 @@ Generate the analysis.
             Path(dataset_name).stem
         )[:80]
 
+        report_output_dir = self.get_user_output_dir(
+            self.report_dir,
+            user_email
+        )
+
         report_path = (
-            self.report_dir
+            report_output_dir
             / f"{safe_name}_eda.json"
         )
 
@@ -1269,7 +1321,7 @@ Generate the analysis.
 
         return str(report_path)
 
-    # ========================================================
+      # ========================================================
     # STEP 12: COMPLETE EDA PIPELINE
     # ========================================================
 
@@ -1279,7 +1331,8 @@ Generate the analysis.
         dataset_name="dataset",
         target_column=None,
         generate_chart_files=True,
-        generate_ai=True
+        generate_ai=True,
+        user_email=None
     ):
 
         if df is None or df.empty:
@@ -1297,6 +1350,7 @@ Generate the analysis.
 
         # Remove unsupported infinite numerical values
         # from analytical calculations.
+
         analysis_df = df.copy()
 
         numeric_columns = analysis_df.select_dtypes(
@@ -1311,56 +1365,56 @@ Generate the analysis.
             )
         )
 
-        # STEP 1
+        # STEP 1: DATASET OVERVIEW
 
         overview = self.inspect_dataset(
             analysis_df
         )
 
-        # STEP 2
+        # STEP 2: STATISTICAL SUMMARY
 
         statistics = self.statistical_summary(
             analysis_df
         )
 
-        # STEP 3
+        # STEP 3: COLUMN TYPE ANALYSIS
 
         column_analysis = self.analyze_column_types(
             analysis_df
         )
 
-        # STEP 4
+        # STEP 4: MISSING VALUE ANALYSIS
 
         missing = self.analyze_missing_values(
             analysis_df
         )
 
-        # STEP 5
+        # STEP 5: CORRELATION ANALYSIS
 
         correlation = self.analyze_correlations(
             analysis_df
         )
 
-        # STEP 6
+        # STEP 6: DISTRIBUTION ANALYSIS
 
         distributions = self.analyze_distributions(
             analysis_df
         )
 
-        # STEP 7
+        # STEP 7: OUTLIER ANALYSIS
 
         outliers = self.analyze_outliers(
             analysis_df
         )
 
-        # STEP 8
+        # STEP 8: TARGET ANALYSIS
 
         target_analysis = self.analyze_target(
             analysis_df,
             target_column
         )
 
-        # STEP 9
+        # STEP 9: AUTOMATED CHART GENERATION
 
         charts = {}
 
@@ -1369,10 +1423,11 @@ Generate the analysis.
             charts = self.generate_charts(
                 analysis_df,
                 dataset_name,
-                target_column
+                target_column,
+                user_email=user_email
             )
 
-        # Build report
+        # BUILD EDA REPORT
 
         report = {
 
@@ -1401,7 +1456,7 @@ Generate the analysis.
             "insights": []
         }
 
-        # STEP 10
+        # STEP 10: GENERATE INSIGHTS
 
         report["rule_based_insights"] = (
             self.generate_rule_based_insights(
@@ -1432,7 +1487,7 @@ Generate the analysis.
             report["rule_based_insights"]
         )
 
-        # STEP 11
+        # STEP 11: SAVE REPORT
 
         report = make_json_safe(
             report
@@ -1440,7 +1495,8 @@ Generate the analysis.
 
         report_path = self.save_report(
             report,
-            dataset_name
+            dataset_name,
+            user_email=user_email
         )
 
         report["report_path"] = report_path

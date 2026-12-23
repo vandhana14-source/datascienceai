@@ -1,4 +1,14 @@
 # 🚀 DatascienceAI
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.10-blue?logo=python" />
+  <img src="https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi" />
+  <img src="https://img.shields.io/badge/React-Frontend-61DAFB?logo=react" />
+  <img src="https://img.shields.io/badge/TypeScript-Frontend-3178C6?logo=typescript" />
+  <img src="https://img.shields.io/badge/Machine%20Learning-scikit--learn-orange" />
+  <img src="https://img.shields.io/badge/AI-Ollama-black" />
+</p>
+
+---
 
 ### AI-Powered Automated Data Science Platform
 
