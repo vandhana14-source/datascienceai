@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 import os
 import platform
 import json
@@ -362,12 +362,13 @@ def discover_datasets(request: WorkflowRequest):
 # =========================================
 
 @router.post("/datasets/collect", dependencies=[Depends(get_current_user)])
-def collect_dataset(request: WorkflowRequest):
+def collect_dataset(request: WorkflowRequest, current_user: dict = Depends(get_current_user)):
 
     try:
 
         return dataset_collection.select_and_download(
-            request.prompt
+            request.prompt,
+            user_email=current_user["email"]
         )
 
     except Exception as error:
@@ -387,13 +388,14 @@ def collect_dataset(request: WorkflowRequest):
 # =========================================
 
 @router.post("/workflow/start", dependencies=[Depends(get_current_user)])
-def start_workflow(request: WorkflowRequest):
+def start_workflow(request: WorkflowRequest, current_user: dict = Depends(get_current_user)):
 
     try:
 
         return orchestrator.create_workflow(
             prompt=request.prompt,
-            model=request.model
+            model=request.model,
+            user_email=current_user["email"]
         )
 
     except Exception as error:
